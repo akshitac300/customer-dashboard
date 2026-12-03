@@ -11,7 +11,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 234-5678",
     "Total Orders": 3,
     "Total Spent": 245.50,
-    "Notes": "🥉 Tier 1 Bronze UNLOCKED (3/9 orders). Ready for 15% discount perk!"
+    "Notes": "Order 3 reward UNLOCKED (3/9 orders). Ready for Free Gentle Amino Powerwash!"
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10002",
@@ -21,7 +21,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 345-6789",
     "Total Orders": 6,
     "Total Spent": 580.00,
-    "Notes": "🥈 Tier 2 Silver UNLOCKED (6/9 orders). Ready for free gift & express shipping!"
+    "Notes": "Order 6 reward UNLOCKED (6/9 orders). Ready for Free Travel Minis Kit!"
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10003",
@@ -31,7 +31,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 456-7890",
     "Total Orders": 9,
     "Total Spent": 1120.00,
-    "Notes": "🥇 Tier 3 Gold VIP UNLOCKED (9/9 orders). Max cycle reached! Next order triggers Cycle 2 reset."
+    "Notes": "Order 9 reward UNLOCKED (9/9 orders). Max cycle reached! Next order triggers Cycle 2 reset."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10004",
@@ -51,7 +51,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 678-9012",
     "Total Orders": 12,
     "Total Spent": 1650.00,
-    "Notes": "🥉 Cycle #2 Tier 1 Bronze UNLOCKED! (12 total orders = Cycle 2, Order 3/9)."
+    "Notes": "Cycle #2 Order 3 reward UNLOCKED! (12 total orders = Cycle 2, Order 3/9)."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10006",
@@ -61,7 +61,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 789-0123",
     "Total Orders": 15,
     "Total Spent": 1980.00,
-    "Notes": "🥈 Cycle #2 Tier 2 Silver UNLOCKED! (15 total orders = Cycle 2, Order 6/9)."
+    "Notes": "Cycle #2 Order 6 reward UNLOCKED! (15 total orders = Cycle 2, Order 6/9)."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10007",
@@ -71,7 +71,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 890-1234",
     "Total Orders": 18,
     "Total Spent": 2450.00,
-    "Notes": "🥇 Cycle #2 Completed! (18 total orders = Cycle 2, Order 9/9). Gold VIP ready to claim again."
+    "Notes": "🥇 Cycle #2 Completed! (18 total orders = Cycle 2, Order 9/9). Order 9 reward ready to claim again."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10008",
@@ -101,7 +101,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 123-4567",
     "Total Orders": 1,
     "Total Spent": 65.00,
-    "Notes": "First purchase complete. Needs 2 more orders for Tier 1 Bronze."
+    "Notes": "First purchase complete. Needs 2 more orders for Order 3 reward."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10011",
@@ -111,7 +111,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 234-5679",
     "Total Orders": 2,
     "Total Spent": 145.00,
-    "Notes": "Almost Bronze! Needs only 1 more order to unlock Tier 1."
+    "Notes": "Almost there! Needs only 1 more order to unlock the Order 3 reward."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10012",
@@ -121,7 +121,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 345-6780",
     "Total Orders": 4,
     "Total Spent": 380.00,
-    "Notes": "Tier 1 active. 2 orders away from Tier 2 Silver."
+    "Notes": "Order 3 reward active. 2 orders away from Order 6 reward."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10013",
@@ -131,7 +131,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 456-7891",
     "Total Orders": 5,
     "Total Spent": 520.00,
-    "Notes": "Almost Silver! Needs only 1 more order for Tier 2 free gift."
+    "Notes": "Almost there! Needs only 1 more order for the Order 6 reward."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10014",
@@ -141,7 +141,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 567-8902",
     "Total Orders": 7,
     "Total Spent": 790.00,
-    "Notes": "Tier 2 active. 2 orders away from Tier 3 Gold VIP."
+    "Notes": "Order 6 reward active. 2 orders away from Order 9 reward."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10015",
@@ -151,7 +151,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 678-9013",
     "Total Orders": 8,
     "Total Spent": 940.00,
-    "Notes": "Almost Gold VIP! Needs only 1 more purchase for $50 VIP perk & cycle reset."
+    "Notes": "Almost there! Needs only 1 more purchase for the $100 Discount & cycle reset."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10016",
@@ -171,7 +171,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 890-1235",
     "Total Orders": 3,
     "Total Spent": 210.00,
-    "Notes": "🥉 Tier 1 Bronze ready to claim. Skincare subscriber."
+    "Notes": "Order 3 reward ready to claim. Skincare subscriber."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10018",
@@ -181,7 +181,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 901-2346",
     "Total Orders": 6,
     "Total Spent": 890.00,
-    "Notes": "🥈 Tier 2 Silver ready to claim. High average order value ($148/order)."
+    "Notes": "Order 6 reward ready to claim. High average order value ($148/order)."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10019",
@@ -191,7 +191,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 012-3457",
     "Total Orders": 9,
     "Total Spent": 1750.00,
-    "Notes": "🥇 Tier 3 Gold VIP ready to claim. Luxury VIP customer."
+    "Notes": "Order 9 reward ready to claim. Luxury VIP customer."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10020",
@@ -211,7 +211,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 234-5670",
     "Total Orders": 14,
     "Total Spent": 1890.00,
-    "Notes": "Cycle #2, order 5 of 9. 1 order away from Tier 2 Silver in Cycle 2."
+    "Notes": "Cycle #2, order 5 of 9. 1 order away from Order 6 reward in Cycle 2."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10022",
@@ -221,7 +221,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 345-6781",
     "Total Orders": 17,
     "Total Spent": 2310.00,
-    "Notes": "Cycle #2, order 8 of 9. 1 order away from second Gold VIP reset."
+    "Notes": "Cycle #2, order 8 of 9. 1 order away from second Order 9 reset."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10023",
@@ -231,7 +231,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 456-7892",
     "Total Orders": 21,
     "Total Spent": 3100.00,
-    "Notes": "🥉 Cycle #3 Tier 1 Bronze UNLOCKED! (21 orders = Cycle 3, Order 3/9)."
+    "Notes": "Cycle #3 Order 3 reward UNLOCKED! (21 orders = Cycle 3, Order 3/9)."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10024",
@@ -241,7 +241,7 @@ const sampleCustomers = [
     "Phone": "+1 (555) 567-8903",
     "Total Orders": 24,
     "Total Spent": 3450.00,
-    "Notes": "🥈 Cycle #3 Tier 2 Silver UNLOCKED! (24 orders = Cycle 3, Order 6/9)."
+    "Notes": "Cycle #3 Order 6 reward UNLOCKED! (24 orders = Cycle 3, Order 6/9)."
   },
   {
     "Shopify Customer ID": "gid://shopify/Customer/10025",

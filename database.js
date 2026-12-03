@@ -224,9 +224,9 @@ async function initDatabase() {
 
   // Default settings
   const defaultSettings = [
-    ['tier_3_reward', 'Tier 1 (3 Orders): 15% Off Next Purchase'],
-    ['tier_6_reward', 'Tier 2 (6 Orders): Free Premium Gift + Express Shipping'],
-    ['tier_9_reward', 'Tier 3 (9 Orders): $50 VIP Reward Voucher & Cycle Reset'],
+    ['tier_3_reward', 'Free Gentle Amino Powerwash'],
+    ['tier_6_reward', 'Free Travel Minis Kit'],
+    ['tier_9_reward', '$100 Discount'],
     ['shopify_store_url', ''],
     ['shopify_access_token', ''],
     ['google_sheets_url', ''],
@@ -240,6 +240,19 @@ async function initDatabase() {
 
   for (const [key, val] of defaultSettings) {
     await dbRun(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?);`, [key, val]);
+  }
+
+  // Migrate reward names on existing databases: replace the old built-in defaults
+  // with the new rewards, but leave any name an admin has customized untouched.
+  const legacyRewardDefaults = {
+    tier_3_reward: 'Tier 1 (3 Orders): 15% Off Next Purchase',
+    tier_6_reward: 'Tier 2 (6 Orders): Free Premium Gift + Express Shipping',
+    tier_9_reward: 'Tier 3 (9 Orders): $50 VIP Reward Voucher & Cycle Reset'
+  };
+  for (const [key, newVal] of defaultSettings) {
+    if (legacyRewardDefaults[key]) {
+      await dbRun(`UPDATE settings SET value = ? WHERE key = ? AND value = ?;`, [newVal, key, legacyRewardDefaults[key]]);
+    }
   }
 
   // Check if we need to seed initial demonstration data
@@ -264,7 +277,7 @@ async function seedDemoData() {
       tier3_claimed: 0,
       tier6_claimed: 0,
       tier9_claimed: 0,
-      notes: 'Loves skincare line. Reach out when Tier 1 reward is ready.'
+      notes: 'Loves skincare line. Reach out when Order 3 reward is ready.'
     },
     {
       shopify_id: 'gid://shopify/Customer/1002',
@@ -277,7 +290,7 @@ async function seedDemoData() {
       tier3_claimed: 1,
       tier6_claimed: 0,
       tier9_claimed: 0,
-      notes: 'Tier 1 claimed on order #3. Ready for Tier 2 gift!'
+      notes: 'Order 3 reward claimed. Ready for Order 6 reward!'
     },
     {
       shopify_id: 'gid://shopify/Customer/1003',
@@ -303,7 +316,7 @@ async function seedDemoData() {
       tier3_claimed: 1,
       tier6_claimed: 0,
       tier9_claimed: 0,
-      notes: 'Currently in Cycle 2 with 3 orders! Tier 1 in Cycle 2 already claimed.'
+      notes: 'Currently in Cycle 2 with 3 orders! Order 3 reward in Cycle 2 already claimed.'
     },
     {
       shopify_id: 'gid://shopify/Customer/1005',
@@ -329,7 +342,7 @@ async function seedDemoData() {
       tier3_claimed: 1,
       tier6_claimed: 1,
       tier9_claimed: 0,
-      notes: '1 purchase away from Cycle 1 completion (Tier 3).'
+      notes: '1 purchase away from Cycle 1 completion (Order 9).'
     },
     {
       shopify_id: 'gid://shopify/Customer/1007',
@@ -355,7 +368,7 @@ async function seedDemoData() {
       tier3_claimed: 1,
       tier6_claimed: 0,
       tier9_claimed: 0,
-      notes: 'Needs 1 more order to hit Tier 2.'
+      notes: 'Needs 1 more order to hit Order 6.'
     }
   ];
 
@@ -420,7 +433,7 @@ async function seedDemoData() {
         INSERT INTO reward_redemptions (
           customer_id, tier, cycle_number, reward_name, status, redeemed_at, redeemed_by, notes
         ) VALUES (?, ?, ?, ?, 'Claimed', datetime('now', '-5 days'), 'Admin', 'Redeemed in-store/coupon')
-      `, [customerId, 3, cycleNumber, 'Tier 1 (3 Orders): 15% Off Next Purchase']);
+      `, [customerId, 3, cycleNumber, 'Free Gentle Amino Powerwash']);
     }
 
     if (c.tier6_claimed) {
@@ -428,7 +441,7 @@ async function seedDemoData() {
         INSERT INTO reward_redemptions (
           customer_id, tier, cycle_number, reward_name, status, redeemed_at, redeemed_by, notes
         ) VALUES (?, ?, ?, ?, 'Claimed', datetime('now', '-2 days'), 'Admin', 'Gift packaged and tracking provided')
-      `, [customerId, 6, cycleNumber, 'Tier 2 (6 Orders): Free Premium Gift + Express Shipping']);
+      `, [customerId, 6, cycleNumber, 'Free Travel Minis Kit']);
     }
 
     // For customer 7 who completed past cycles, log redemptions for past cycles
@@ -438,7 +451,7 @@ async function seedDemoData() {
           INSERT INTO reward_redemptions (
             customer_id, tier, cycle_number, reward_name, status, redeemed_at, redeemed_by, notes
           ) VALUES (?, ?, ?, ?, 'Claimed', datetime('now', '-' || ? || ' days'), 'Admin', 'Historical cycle reward claimed')
-        `, [customerId, 9, prevCycle, 'Tier 3 (9 Orders): $50 VIP Reward Voucher & Cycle Reset', (30 * (3 - prevCycle))]);
+        `, [customerId, 9, prevCycle, '$100 Discount', (30 * (3 - prevCycle))]);
       }
     }
   }

@@ -7,9 +7,9 @@ A full-stack, local-first customer purchase tracking dashboard with **3, 6, 9 pu
 ## 🌟 Key Features
 
 1. **3 / 6 / 9 Milestone Reward System**:
-   - **Tier 1 (3 Orders)**: Bronze Milestone (e.g., 15% Off Discount).
-   - **Tier 2 (6 Orders)**: Silver Milestone (e.g., Free Exclusive Gift & Free Shipping).
-   - **Tier 3 (9 Orders - Max)**: Gold VIP Milestone (e.g., $50 VIP Reward Voucher & Cycle Reset).
+   - **Order 3**: Free Gentle Amino Powerwash.
+   - **Order 6**: Free Travel Minis Kit.
+   - **Order 9 (Max)**: $100 Discount, then the cycle resets.
 2. **Automatic 9-Order Cycle Reset**:
    - When a customer completes their 9th order, they reach cycle completion.
    - On the 10th order (or next cycle), their active cycle purchase counter resets back to 0 (starting Cycle #2, #3, etc.).
@@ -81,7 +81,7 @@ customer-dashboard/
 1. Open **DB Browser for SQLite** on your computer.
 2. Click **Open Database** (Ctrl+O) and select `customer_loyalty.db`.
 3. Browse tables:
-   - `customers`: View lifetime orders, `current_cycle_orders` (0–9), `current_cycle_number`, and tier claim flags.
+   - `customers`: View lifetime orders, `current_cycle_orders` (0–9), `current_cycle_number`, and Order 3/6/9 reward claim flags.
    - `orders`: View individual orders linked by foreign key `customer_id`.
    - `reward_redemptions`: Audit trail of all redeemed perks with timestamps and admin notes.
    - `settings`: Configurable reward names and API keys.
@@ -92,14 +92,14 @@ customer-dashboard/
 
 | Purchase # | Cycle # | Purchases in Cycle | Milestone Status |
 |:---:|:---:|:---:|:---|
-| 1 - 2 | Cycle 1 | 1 - 2 | In progress towards Tier 1 |
-| **3** | Cycle 1 | **3** | 🥉 **Tier 1 (Bronze) Unlocked** |
-| 4 - 5 | Cycle 1 | 4 - 5 | In progress towards Tier 2 |
-| **6** | Cycle 1 | **6** | 🥈 **Tier 2 (Silver) Unlocked** |
-| 7 - 8 | Cycle 1 | 7 - 8 | In progress towards Tier 3 |
-| **9** | Cycle 1 | **9** | 🥇 **Tier 3 (Gold VIP) Unlocked (Cycle Max!)** |
+| 1 - 2 | Cycle 1 | 1 - 2 | In progress towards Order 3 |
+| **3** | Cycle 1 | **3** | **Order 3 reward unlocked** (Free Gentle Amino Powerwash) |
+| 4 - 5 | Cycle 1 | 4 - 5 | In progress towards Order 6 |
+| **6** | Cycle 1 | **6** | **Order 6 reward unlocked** (Free Travel Minis Kit) |
+| 7 - 8 | Cycle 1 | 7 - 8 | In progress towards Order 9 |
+| **9** | Cycle 1 | **9** | **Order 9 reward unlocked** ($100 Discount, cycle max) |
 | **10** | **Cycle 2** | **1** | 🔁 **Cycle 1 Completed. Resets to 1/9 in Cycle #2** |
-| **12** | Cycle 2 | 3 | 🥉 **Tier 1 Unlocked for Cycle #2** |
+| **12** | Cycle 2 | 3 | **Order 3 reward unlocked for Cycle #2** |
 
 ---
 
