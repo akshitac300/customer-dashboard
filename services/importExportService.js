@@ -403,7 +403,7 @@ const GIFT_STATUS_METAFIELDS = {
   6: (process.env.SHOPIFY_GIFT6_METAFIELD || 'punchcard dad gift 6').trim(),
   9: (process.env.SHOPIFY_GIFT9_METAFIELD || 'punchcard dad gift 9').trim()
 };
-const SHOPIFY_API_VERSION = '2025-10';
+const SHOPIFY_API_VERSION = '2026-10';
 
 const slug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
