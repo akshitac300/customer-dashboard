@@ -424,7 +424,7 @@ async function fetchShopifyCustomersWithMetafields(storeUrl, token) {
     customers(first: 25, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        legacyResourceId firstName lastName email phone note
+        legacyResourceId firstName lastName email note
         amountSpent { amount }
         metafields(first: 30) { nodes { namespace key value definition { name } } }
       }
@@ -453,7 +453,7 @@ async function fetchShopifyCustomersWithMetafields(storeUrl, token) {
     }
     if (!body) throw new Error('Shopify API kept rate-limiting the sync. Please try again in a minute.');
     if (body.errors && body.errors.length) {
-      throw new Error(`Shopify API error: ${body.errors.map(e => e.message).join('; ')}`);
+      throw new Error(`Shopify API error: ${[...new Set(body.errors.map(e => e.message))].join('; ')}`);
     }
     const conn = body.data && body.data.customers;
     if (!conn) throw new Error('Shopify API returned no customer data. Check that the app has the read_customers scope.');
@@ -552,7 +552,7 @@ async function syncFromShopify(customDomain = null, customToken = null, customCl
         firstName: sc.firstName || '',
         lastName: sc.lastName || '',
         email: sc.email || '',
-        phone: sc.phone || '',
+        phone: '',
         totalOrders: Number.isFinite(count) && count > 0 ? count : 0,
         totalSpent: parseFloat((sc.amountSpent && sc.amountSpent.amount) || 0),
         notes: sc.note || '',
