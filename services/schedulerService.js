@@ -3,6 +3,22 @@ const { dbRun, dbGet } = require('../database');
 const { syncFromShopify } = require('./importExportService');
 
 let scheduledTask = null;
+
+/**
+ * True when a store URL plus either a static token or a Client ID + Secret is available
+ * from Settings or environment variables.
+ */
+async function hasShopifyCredentials() {
+  const get = async (key) => {
+    const row = await dbGet('SELECT value FROM settings WHERE key = ?;', [key]);
+    return row && row.value ? row.value.trim() : '';
+  };
+  const storeUrl = (await get('shopify_store_url')) || (process.env.SHOPIFY_STORE_URL || '').trim();
+  const token = (await get('shopify_access_token')) || (process.env.SHOPIFY_ACCESS_TOKEN || '').trim();
+  const clientId = (await get('shopify_client_id')) || (process.env.SHOPIFY_CLIENT_ID || '').trim();
+  const clientSecret = (await get('shopify_client_secret')) || (process.env.SHOPIFY_CLIENT_SECRET || '').trim();
+  return Boolean(storeUrl && (token || (clientId && clientSecret)));
+}
 let currentCronExpression = '0 0 * * *'; // Default: Midnight every day
 
 /**
@@ -14,13 +30,7 @@ async function runDailySync(isManualTrigger = false) {
 
   const nowIso = new Date().toISOString();
   try {
-    const storeUrlSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_store_url';");
-    const tokenSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_access_token';");
-
-    const storeUrl = storeUrlSetting ? storeUrlSetting.value.trim() : '';
-    const token = tokenSetting ? tokenSetting.value.trim() : '';
-
-    if (!storeUrl || !token) {
+    if (!(await hasShopifyCredentials())) {
       const msg = `Daily sync skipped: Shopify Store URL or API Token not configured.`;
       console.log(`[Scheduler] ⚠️ ${msg}`);
       await dbRun("INSERT OR REPLACE INTO settings (key, value) VALUES ('auto_sync_status', ?);", [`Not Configured: Requires Shopify URL & Token (${nowIso})`]);
@@ -28,7 +38,7 @@ async function runDailySync(isManualTrigger = false) {
       return { success: false, message: msg };
     }
 
-    const result = await syncFromShopify(storeUrl, token);
+    const result = await syncFromShopify();
     const successMsg = `Daily sync succeeded: ${result.shopifyCustomersCount} customers processed.`;
     console.log(`[Scheduler] ✅ ${successMsg}`);
 
@@ -107,10 +117,7 @@ async function getSchedulerStatus() {
   const cronSetting = await dbGet("SELECT value FROM settings WHERE key = 'auto_sync_cron';");
   const statusSetting = await dbGet("SELECT value FROM settings WHERE key = 'auto_sync_status';");
   const lastSyncSetting = await dbGet("SELECT value FROM settings WHERE key = 'last_sync_time';");
-  const storeUrlSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_store_url';");
-  const tokenSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_access_token';");
-
-  const hasCredentials = Boolean(storeUrlSetting && storeUrlSetting.value && tokenSetting && tokenSetting.value);
+  const hasCredentials = await hasShopifyCredentials();
   let statusText = statusSetting ? statusSetting.value : 'Scheduled: Daily';
   if (!hasCredentials) {
     statusText = 'Not Configured (Requires Shopify URL & Token)';

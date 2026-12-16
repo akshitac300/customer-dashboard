@@ -793,8 +793,8 @@ app.post('/api/import/google-sheets', requireRole(['admin']), async (req, res) =
 // Shopify Direct Sync - Restricted to Admin
 app.post('/api/sync/shopify', requireRole(['admin']), async (req, res) => {
   try {
-    const { storeUrl, accessToken } = req.body || {};
-    const result = await syncFromShopify(storeUrl, accessToken);
+    const { storeUrl, accessToken, clientId, clientSecret } = req.body || {};
+    const result = await syncFromShopify(storeUrl, accessToken, clientId, clientSecret);
     res.json({
       success: true,
       message: `Successfully synced ${result.shopifyCustomersCount} customers directly from Shopify API!`,
@@ -863,15 +863,22 @@ app.get('/api/settings', async (req, res) => {
 
     const hasShopifyToken = Boolean(masked.shopify_access_token && masked.shopify_access_token.trim());
     masked.shopify_access_token_set = hasShopifyToken;
+    const hasClientSecret = Boolean(masked.shopify_client_secret && masked.shopify_client_secret.trim());
+    masked.shopify_client_secret_set = hasClientSecret;
 
     if (req.user && req.user.role === 'admin') {
       // For Admin: mask token value rather than serving verbatim secret
       if (hasShopifyToken) {
         masked.shopify_access_token = '••••••••••••••••';
       }
+      if (hasClientSecret) {
+        masked.shopify_client_secret = '••••••••••••••••';
+      }
     } else {
       // Non-admins / unauthenticated viewers cannot see API secrets or configuration URLs
       delete masked.shopify_access_token;
+      delete masked.shopify_client_id;
+      delete masked.shopify_client_secret;
       delete masked.shopify_store_url;
       delete masked.google_sheets_url;
     }
@@ -885,7 +892,7 @@ app.get('/api/settings', async (req, res) => {
 // Settings Write: Restricted to Admin with key allowlist and cron validation
 const ALLOWED_SETTING_KEYS = new Set([
   'tier_3_reward', 'tier_6_reward', 'tier_9_reward',
-  'shopify_store_url', 'shopify_access_token', 'google_sheets_url',
+  'shopify_store_url', 'shopify_access_token', 'shopify_client_id', 'shopify_client_secret', 'google_sheets_url',
   'auto_sync_enabled', 'auto_sync_cron', 'auto_sync_time', 'auto_sync_status',
   'last_sync_time', 'rbac_enabled'
 ]);
@@ -918,7 +925,7 @@ app.post('/api/settings', requireRole(['admin']), async (req, res) => {
     await withTransaction(async () => {
       for (const [key, val] of Object.entries(updates)) {
         // If token is updated with masked placeholder, do not overwrite existing real token
-        if (key === 'shopify_access_token' && String(val).includes('••••')) {
+        if ((key === 'shopify_access_token' || key === 'shopify_client_secret') && String(val).includes('••••')) {
           continue;
         }
 

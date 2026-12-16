@@ -210,6 +210,7 @@ async function importCustomerRows(rows) {
 
     for (const raw of rows) {
       const data = normalizeRow(raw);
+      if (raw && raw.giftSent) data.giftSent = raw.giftSent;
       
       // Ignore rows that don't have an email, shopifyId, or name
       if (!data.email && !data.shopifyId && !data.firstName) {
@@ -249,6 +250,13 @@ async function importCustomerRows(rows) {
         if (cycleOrders < 6) tier6Claimed = 0;
         if (cycleOrders < 9) tier9Claimed = 0;
 
+        // A gift marked "sent" in Shopify counts as claimed
+        if (data.giftSent) {
+          if (data.giftSent[3] && cycleOrders >= 3) tier3Claimed = 1;
+          if (data.giftSent[6] && cycleOrders >= 6) tier6Claimed = 1;
+          if (data.giftSent[9] && cycleOrders >= 9) tier9Claimed = 1;
+        }
+
         await dbRun(`
           UPDATE customers 
           SET first_name = COALESCE(NULLIF(?, ''), first_name),
@@ -279,7 +287,7 @@ async function importCustomerRows(rows) {
             shopify_customer_id, first_name, last_name, email, phone,
             total_orders, total_spent, current_cycle_orders, current_cycle_number,
             tier_3_claimed, tier_6_claimed, tier_9_claimed, notes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?);
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         `, [
           data.shopifyId || `local_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
           data.firstName || 'Customer',
@@ -290,6 +298,9 @@ async function importCustomerRows(rows) {
           data.totalSpent,
           cycleOrders,
           cycleNumber,
+          data.giftSent && data.giftSent[3] && cycleOrders >= 3 ? 1 : 0,
+          data.giftSent && data.giftSent[6] && cycleOrders >= 6 ? 1 : 0,
+          data.giftSent && data.giftSent[9] && cycleOrders >= 9 ? 1 : 0,
           data.notes
         ]);
         createdCount++;
@@ -384,71 +395,191 @@ async function syncFromGoogleSheets(sheetUrl) {
   return result;
 }
 
+// Customer metafields that drive the punch card. Each can be matched by its display name
+// ("punchcard dad subscription order") or by namespace.key / key ("custom.punchcard_dad_subscription_order").
+const PUNCH_COUNT_METAFIELD = (process.env.SHOPIFY_PUNCH_METAFIELD || 'punchcard dad subscription order').trim();
+const GIFT_STATUS_METAFIELDS = {
+  3: (process.env.SHOPIFY_GIFT3_METAFIELD || 'punchcard dad gift 3').trim(),
+  6: (process.env.SHOPIFY_GIFT6_METAFIELD || 'punchcard dad gift 6').trim(),
+  9: (process.env.SHOPIFY_GIFT9_METAFIELD || 'punchcard dad gift 9').trim()
+};
+const SHOPIFY_API_VERSION = '2026-10';
+
+const slug = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+/** Return a customer's metafield value by display name, namespace.key, or key; null if absent. */
+function findMetafield(customer, wanted) {
+  const target = slug(wanted);
+  const nodes = (customer.metafields && customer.metafields.nodes) || [];
+  for (const m of nodes) {
+    const candidates = [m.definition && m.definition.name, m.key, `${m.namespace}.${m.key}`];
+    if (candidates.some(c => c && slug(c) === target)) return m.value;
+  }
+  return null;
+}
+
+/** Page through all customers via the GraphQL Admin API, including their metafields. */
+async function fetchShopifyCustomersWithMetafields(storeUrl, token) {
+  const query = `query Customers($cursor: String) {
+    customers(first: 25, after: $cursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        legacyResourceId firstName lastName email phone note
+        amountSpent { amount }
+        metafields(first: 30) { nodes { namespace key value definition { name } } }
+      }
+    }
+  }`;
+  const all = [];
+  let cursor = null;
+  for (let page = 0; page < 10000; page++) {
+    let body = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const response = await fetch(`https://${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+        method: 'POST',
+        headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, variables: { cursor } })
+      });
+      const text = await response.text();
+      if (response.status === 429) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      if (!response.ok) {
+        throw new Error(`Shopify API error (${response.status}): ${text || response.statusText}`);
+      }
+      const parsed = JSON.parse(text);
+      const throttled = (parsed.errors || []).some(e => e.extensions && e.extensions.code === 'THROTTLED');
+      if (throttled) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      body = parsed;
+      break;
+    }
+    if (!body) throw new Error('Shopify API kept rate-limiting the sync. Please try again in a minute.');
+    if (body.errors && body.errors.length) {
+      throw new Error(`Shopify API error: ${body.errors.map(e => e.message).join('; ')}`);
+    }
+    const conn = body.data && body.data.customers;
+    if (!conn) throw new Error('Shopify API returned no customer data. Check that the app has the read_customers scope.');
+    all.push(...conn.nodes);
+    if (!conn.pageInfo.hasNextPage) break;
+    cursor = conn.pageInfo.endCursor;
+  }
+  return all;
+}
+
 /**
- * Sync directly from Shopify REST Admin API with pagination cursor support (>250 customers)
+ * Exchange a Dev Dashboard app's Client ID + Secret for a short-lived (24h) Admin API token
+ * using Shopify's client credentials grant. Works when the app and store are in the same
+ * Shopify organization (i.e. your own store).
  */
-async function syncFromShopify(customDomain = null, customToken = null) {
-  const storeUrlSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_store_url';");
-  const tokenSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_access_token';");
+async function getShopifyClientCredentialsToken(storeUrl, clientId, clientSecret) {
+  const response = await fetch(`https://${storeUrl}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: clientId,
+      client_secret: clientSecret
+    }).toString()
+  });
+  const bodyText = await response.text();
+  if (!response.ok) {
+    throw new Error(`Shopify token request failed (${response.status}): ${bodyText || response.statusText}`);
+  }
+  let data = {};
+  try { data = JSON.parse(bodyText); } catch (_) { /* handled below */ }
+  if (!data.access_token) {
+    throw new Error('Shopify token request did not return an access token. Check the Client ID, Client Secret, and that the app is installed on this store.');
+  }
+  return data.access_token;
+}
 
-  let storeUrl = (customDomain || (storeUrlSetting ? storeUrlSetting.value : '')).trim();
-  let token = (customToken || (tokenSetting ? tokenSetting.value : '')).trim();
+const isMasked = (v) => typeof v === 'string' && v.includes('••••');
+const clean = (v) => (typeof v === 'string' && !isMasked(v) ? v.trim() : '');
 
-  if (!storeUrl || !token) {
-    throw new Error('Shopify Store URL and Admin Access Token are required. Please configure them in Settings or provide them in the request.');
+/**
+ * Sync directly from Shopify REST Admin API with pagination cursor support (>250 customers).
+ *
+ * Credentials are resolved in this order: values passed in the request, then values saved
+ * in Settings, then environment variables (SHOPIFY_STORE_URL, SHOPIFY_ACCESS_TOKEN,
+ * SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET). Either a static Admin API access token
+ * (legacy custom app) or a Client ID + Client Secret (Dev Dashboard app) is accepted.
+ */
+async function syncFromShopify(customDomain = null, customToken = null, customClientId = null, customClientSecret = null) {
+  const settingRows = await dbAll(
+    "SELECT key, value FROM settings WHERE key IN ('shopify_store_url', 'shopify_access_token', 'shopify_client_id', 'shopify_client_secret');"
+  );
+  const saved = {};
+  settingRows.forEach(r => { saved[r.key] = r.value || ''; });
+
+  let storeUrl = clean(customDomain) || clean(saved.shopify_store_url) || clean(process.env.SHOPIFY_STORE_URL);
+  const explicitToken = clean(customToken);
+  const explicitClientId = clean(customClientId);
+  const explicitClientSecret = clean(customClientSecret);
+  const clientId = explicitClientId || clean(saved.shopify_client_id) || clean(process.env.SHOPIFY_CLIENT_ID);
+  const clientSecret = explicitClientSecret || clean(saved.shopify_client_secret) || clean(process.env.SHOPIFY_CLIENT_SECRET);
+
+  if (!storeUrl) {
+    throw new Error('Shopify Store URL is required. Please configure it in the Shopify sync panel or as the SHOPIFY_STORE_URL environment variable.');
   }
 
   // Clean domain format: e.g., 'your-store.myshopify.com'
   storeUrl = storeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
-  let endpoint = `https://${storeUrl}/admin/api/2024-01/customers.json?limit=250`;
-  const allShopifyCustomers = [];
-
-  // Iterate across all pages following Link: <...>; rel="next"
-  while (endpoint) {
-    const response = await fetch(endpoint, {
-      headers: {
-        'X-Shopify-Access-Token': token,
-        'Content-Type': 'application/json'
-      }
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(`Shopify API error (${response.status}): ${errorBody || response.statusText}`);
-    }
-
-    const data = await response.json();
-    const customers = data.customers || [];
-    allShopifyCustomers.push(...customers);
-
-    // Follow Link header if present
-    const linkHeader = response.headers.get('link');
-    endpoint = null;
-    if (linkHeader) {
-      const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
-      if (nextMatch) {
-        endpoint = nextMatch[1];
-      }
-    }
+  let token = explicitToken;
+  if (!token && clientId && clientSecret) {
+    token = await getShopifyClientCredentialsToken(storeUrl, clientId, clientSecret);
+  }
+  if (!token) {
+    token = clean(saved.shopify_access_token) || clean(process.env.SHOPIFY_ACCESS_TOKEN);
+  }
+  if (!token) {
+    throw new Error('Shopify credentials are required: provide either an Admin API access token, or a Client ID and Client Secret from your Shopify Dev Dashboard app.');
   }
 
-  const rows = allShopifyCustomers.map(sc => ({
-    shopifyId: `gid://shopify/Customer/${sc.id}`,
-    firstName: sc.first_name || '',
-    lastName: sc.last_name || '',
-    email: sc.email || '',
-    phone: sc.phone || '',
-    totalOrders: sc.orders_count || 0,
-    totalSpent: parseFloat(sc.total_spent || 0.0),
-    notes: sc.note || ''
-  }));
+  const allShopifyCustomers = await fetchShopifyCustomersWithMetafields(storeUrl, token);
+
+  // Only subscription orders count toward the punch card. They are tracked per customer in the
+  // "punchcard dad subscription order" metafield; customers without it are not on the punch card.
+  const rows = allShopifyCustomers
+    .map(sc => {
+      const punch = findMetafield(sc, PUNCH_COUNT_METAFIELD);
+      if (punch === null || punch === '') return null;
+      const count = parseInt(String(punch).trim(), 10);
+      const giftSent = (tier) => {
+        const v = findMetafield(sc, GIFT_STATUS_METAFIELDS[tier]);
+        return typeof v === 'string' && v.trim().toLowerCase() === 'sent';
+      };
+      return {
+        shopifyId: `gid://shopify/Customer/${sc.legacyResourceId}`,
+        firstName: sc.firstName || '',
+        lastName: sc.lastName || '',
+        email: sc.email || '',
+        phone: sc.phone || '',
+        totalOrders: Number.isFinite(count) && count > 0 ? count : 0,
+        totalSpent: parseFloat((sc.amountSpent && sc.amountSpent.amount) || 0),
+        notes: sc.note || '',
+        giftSent: { 3: giftSent(3), 6: giftSent(6), 9: giftSent(9) }
+      };
+    })
+    .filter(Boolean);
+
+  if (rows.length === 0) {
+    return {
+      createdCount: 0, updatedCount: 0, skippedCount: allShopifyCustomers.length, totalProcessed: 0,
+      shopifyCustomersCount: allShopifyCustomers.length,
+      message: `Connected to Shopify, but none of the ${allShopifyCustomers.length} customers has the "${PUNCH_COUNT_METAFIELD}" metafield set.`
+    };
+  }
 
   const result = await importCustomerRows(rows);
 
-  // Save settings
+  // Save settings (client-credentials tokens expire after 24h, so only static tokens are stored)
   await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_store_url', ?);`, [storeUrl]);
-  await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_access_token', ?);`, [token]);
+  if (explicitToken) {
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_access_token', ?);`, [explicitToken]);
+  }
+  if (explicitClientId && explicitClientSecret) {
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_client_id', ?);`, [explicitClientId]);
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_client_secret', ?);`, [explicitClientSecret]);
+  }
 
   return { ...result, shopifyCustomersCount: allShopifyCustomers.length };
 }

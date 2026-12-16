@@ -20,7 +20,11 @@ services:
         sync: false # Set securely in Render dashboard
       - key: SHOPIFY_STORE_URL
         sync: false
-      - key: SHOPIFY_ACCESS_TOKEN
+      - key: SHOPIFY_ACCESS_TOKEN # legacy custom app token (optional)
+        sync: false
+      - key: SHOPIFY_CLIENT_ID # Dev Dashboard app (optional, use with secret)
+        sync: false
+      - key: SHOPIFY_CLIENT_SECRET
         sync: false
     disk:
       name: loyalty-db-disk
