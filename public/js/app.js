@@ -1538,6 +1538,8 @@ function initImportHandlers() {
     e.preventDefault();
     const storeUrl = document.getElementById('input-shopify-domain').value.trim();
     const accessToken = document.getElementById('input-shopify-token').value.trim();
+    const clientId = document.getElementById('input-shopify-client-id').value.trim();
+    const clientSecret = document.getElementById('input-shopify-client-secret').value.trim();
     const statusBox = document.getElementById('import-progress-status');
 
     statusBox.className = 'import-status-box';
@@ -1548,7 +1550,7 @@ function initImportHandlers() {
       const res = await fetchWithAuth('/api/sync/shopify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeUrl, accessToken })
+        body: JSON.stringify({ storeUrl, accessToken, clientId, clientSecret })
       });
 
       const data = await res.json();
