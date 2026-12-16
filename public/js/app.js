@@ -1350,6 +1350,35 @@ async function handleSettingsSubmit(e) {
   }
 }
 
+/**
+ * Poll the background Shopify sync until it finishes. Calls onProgress(fetchedCount) while
+ * running. Resolves with the sync result, or rejects with the sync error.
+ */
+async function waitForShopifySync(onProgress) {
+  for (;;) {
+    await new Promise(r => setTimeout(r, 3000));
+    const res = await fetchWithAuth('/api/sync/shopify/status');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not read sync status');
+    if (data.running) {
+      if (onProgress) onProgress(data.fetched || 0);
+      continue;
+    }
+    if (data.error) throw new Error(data.error);
+    return data.result || {};
+  }
+}
+
+function describeShopifySyncResult(result) {
+  if (result && result.message && !result.success && result.shopifyCustomersCount !== undefined && result.totalProcessed === 0) {
+    return result.message;
+  }
+  const scanned = result && result.shopifyCustomersCount !== undefined ? result.shopifyCustomersCount : 0;
+  const created = (result && result.createdCount) || 0;
+  const updated = (result && result.updatedCount) || 0;
+  return `Synced ${created + updated} punch-card customers (${created} new, ${updated} updated) from ${scanned} Shopify customers.`;
+}
+
 // Wire up Daily Sync trigger button and Scale Test buttons
 document.addEventListener('DOMContentLoaded', () => {
   const btnTriggerSync = document.getElementById('btn-trigger-sync-now');
@@ -1363,7 +1392,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Sync failed');
 
-        showToast(data.message || 'Daily sync executed!', data.success ? 'success' : 'info');
+        const result = await waitForShopifySync(n => {
+          btnTriggerSync.textContent = `⏳ Fetched ${n.toLocaleString()} customers...`;
+        });
+        showToast(describeShopifySyncResult(result), 'success');
         await loadSyncStatus();
         await loadDashboardData();
       } catch (err) {
@@ -1556,8 +1588,13 @@ function initImportHandlers() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Shopify sync failed');
 
+      statusBox.textContent = '⏳ Connected. Fetching customers from Shopify (large stores can take several minutes; keep this window open)...';
+      const result = await waitForShopifySync(n => {
+        statusBox.textContent = `⏳ Fetched ${n.toLocaleString()} customers from Shopify so far... (keep this window open)`;
+      });
+
       statusBox.className = 'import-status-box success';
-      statusBox.textContent = `✅ ${data.message}`;
+      statusBox.textContent = `✅ ${describeShopifySyncResult(result)}`;
       showToast('Shopify sync complete!', 'success');
       await loadDashboardData();
     } catch (err) {
