@@ -1,3 +1,4 @@
+process.env.SEED_DEMO_DATA = 'true';
 const assert = require('assert');
 const { initDatabase, dbGet, dbAll, dbRun, DB_PATH } = require('./database');
 const { calculateCycle, getMilestoneStatus, claimReward, unclaimReward, addOrder } = require('./services/milestoneService');
