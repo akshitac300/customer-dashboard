@@ -490,11 +490,20 @@
             <form id="form-shopify-api-sync">
               <div class="form-group">
                 <label for="input-shopify-domain">Shopify Store Domain</label>
-                <input type="text" id="input-shopify-domain" placeholder="your-store.myshopify.com" required>
+                <input type="text" id="input-shopify-domain" placeholder="your-store.myshopify.com">
               </div>
               <div class="form-group">
-                <label for="input-shopify-token">Admin API Access Token</label>
-                <input type="password" id="input-shopify-token" placeholder="shpat_xxxxxxxxxxxxxxxxx" required>
+                <label for="input-shopify-token">Admin API Access Token <small>(legacy custom apps)</small></label>
+                <input type="password" id="input-shopify-token" placeholder="shpat_xxxxxxxxxxxxxxxxx">
+              </div>
+              <p class="small-text">Or, for apps created in the Shopify Dev Dashboard, leave the token blank and enter the app's Client ID and Client Secret. A fresh token is requested on every sync.</p>
+              <div class="form-group">
+                <label for="input-shopify-client-id">Client ID</label>
+                <input type="text" id="input-shopify-client-id" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="input-shopify-client-secret">Client Secret</label>
+                <input type="password" id="input-shopify-client-secret" autocomplete="off">
               </div>
               <button type="submit" class="btn btn-primary" id="btn-sync-shopify-submit">Connect & Sync Now</button>
             </form>
