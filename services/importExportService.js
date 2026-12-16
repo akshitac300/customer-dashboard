@@ -527,9 +527,9 @@ async function generateExcelExport(filters = {}) {
       'Total Spend ($)': c.total_spent ? `$${Number(c.total_spent).toFixed(2)}` : '$0.00',
       'Current Cycle #': cycleNumber,
       'Cycle Purchases (0-9)': `${cycleOrders} / 9`,
-      'Tier 1 (3 Orders) Reward': tier3Status,
-      'Tier 2 (6 Orders) Reward': tier6Status,
-      'Tier 3 (9 Orders) Reward': tier9Status,
+      'Order 3 Reward': tier3Status,
+      'Order 6 Reward': tier6Status,
+      'Order 9 Reward': tier9Status,
       'Cycle Reset Status': cycleOrders === 9 ? 'Cycle 9 Completed (Ready for Reset)' : 'In Progress',
       'Last Order Date': c.last_order_date || 'N/A',
       'Notes': c.notes || ''
@@ -554,7 +554,7 @@ async function generateExcelExport(filters = {}) {
     'Redemption ID': r.id,
     'Customer Name': `${r.first_name || ''} ${r.last_name || ''}`.trim(),
     'Customer Email': r.email,
-    'Reward Tier': `Tier ${r.tier} (${r.tier} Orders Milestone)`,
+    'Milestone': `Order ${r.tier}`,
     'Cycle Number': r.cycle_number,
     'Reward Title': r.reward_name,
     'Status': r.status,
@@ -645,7 +645,7 @@ async function generateCsvExport(filters = {}) {
   const headers = [
     'Customer ID', 'First Name', 'Last Name', 'Email', 'Phone',
     'Lifetime Purchases', 'Total Spent', 'Current Cycle', 'Cycle Purchases (0-9)',
-    'Tier 3 Status', 'Tier 6 Status', 'Tier 9 Status', 'Last Order Date', 'Notes'
+    'Order 3 Reward', 'Order 6 Reward', 'Order 9 Reward', 'Last Order Date', 'Notes'
   ];
 
   const lines = [headers.join(',')];

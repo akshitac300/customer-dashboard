@@ -30,9 +30,9 @@ function getMilestoneStatus(customer, settingsMap = {}) {
   const currentOrders = customer.current_cycle_orders || 0;
   const cycleNumber = customer.current_cycle_number || 1;
 
-  const tier3Name = settingsMap['tier_3_reward'] || 'Tier 1 (3 Orders): 15% Off';
-  const tier6Name = settingsMap['tier_6_reward'] || 'Tier 2 (6 Orders): Free Gift';
-  const tier9Name = settingsMap['tier_9_reward'] || 'Tier 3 (9 Orders): $50 VIP Reward & Cycle Reset';
+  const tier3Name = settingsMap['tier_3_reward'] || 'Free Gentle Amino Powerwash';
+  const tier6Name = settingsMap['tier_6_reward'] || 'Free Travel Minis Kit';
+  const tier9Name = settingsMap['tier_9_reward'] || '$100 Discount';
 
   const tier3Eligible = currentOrders >= 3;
   const tier6Eligible = currentOrders >= 6;
@@ -110,13 +110,13 @@ async function claimReward(customerId, tier, notes = '', redeemedBy = 'Admin') {
       const isAlreadyClaimed = customer[tierCol] === 1;
 
       if (isAlreadyClaimed) {
-        throw new Error(`Reward for Tier ${tierNum} has already been claimed for this cycle.`);
+        throw new Error(`Order ${tierNum} reward has already been claimed for this cycle.`);
       }
 
       // Get reward name from settings
       const settingKey = `tier_${tierNum}_reward`;
       const settingRow = await dbGet('SELECT value FROM settings WHERE key = ?;', [settingKey]);
-      const rewardName = settingRow ? settingRow.value : `Tier ${tierNum} Reward`;
+      const rewardName = settingRow ? settingRow.value : `Order ${tierNum} Reward`;
 
       // Update customer record
       await dbRun(`UPDATE customers SET ${tierCol} = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?;`, [customerId]);
@@ -130,7 +130,7 @@ async function claimReward(customerId, tier, notes = '', redeemedBy = 'Admin') {
 
       return {
         success: true,
-        message: `Tier ${tierNum} reward successfully claimed for ${customer.first_name || 'Customer'}!`,
+        message: `Order ${tierNum} reward successfully claimed for ${customer.first_name || 'Customer'}!`,
         tier: tierNum,
         rewardName,
         cycleNumber
@@ -154,7 +154,7 @@ async function unclaimReward(customerId, tier) {
 
     const tierCol = `tier_${tierNum}_claimed`;
     if (!customer[tierCol]) {
-      throw new Error(`Tier ${tierNum} reward is not currently claimed.`);
+      throw new Error(`Order ${tierNum} reward is not currently claimed.`);
     }
 
     await dbRun(`UPDATE customers SET ${tierCol} = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?;`, [customerId]);
@@ -166,7 +166,7 @@ async function unclaimReward(customerId, tier) {
       WHERE customer_id = ? AND tier = ? AND cycle_number = ? AND status = 'Claimed';
     `, [customerId, tierNum, customer.current_cycle_number]);
 
-    return { success: true, message: `Tier ${tierNum} reward marked as unclaimed.` };
+    return { success: true, message: `Order ${tierNum} reward marked as unclaimed.` };
   });
 }
 

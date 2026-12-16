@@ -763,7 +763,7 @@ function renderTableView() {
 
       stepperDotsHtml += `
         <div class="stepper-dot ${isActive ? 'active' : ''} ${milestoneClass} ${isMarker ? 'is-milestone-marker' : ''}" 
-             title="Order ${i}/9 ${i === 3 ? '(Bronze Tier)' : i === 6 ? '(Silver Tier)' : i === 9 ? '(Gold VIP Tier)' : ''}"></div>
+             title="Order ${i}/9 ${i === 3 || i === 6 || i === 9 ? '(Order ' + i + ' Reward)' : ''}"></div>
       `;
     }
 
@@ -781,7 +781,7 @@ function renderTableView() {
 
       return `
         <span class="tier-pill ${pillClass}" title="${escapeHtml(t.name)}">
-          ${icon} Tier ${t.tier} (${escapeHtml(t.status)})
+          ${icon} Order ${t.tier} (${escapeHtml(t.status)})
         </span>
       `;
     }).join('');
@@ -834,7 +834,7 @@ function renderTableView() {
           <div class="actions-cell">
             ${readyTier && state.permissions.canClaimRewards ? `
               <button class="btn-claim-quick" data-action="claim" data-customer-id="${c.id}" data-tier="${readyTier.tier}" data-reward-title="${escapeHtml(readyTier.name)}" data-customer-name="${escapeHtml(displayName)}">
-                Claim Tier ${readyTier.tier}
+                Claim Order ${readyTier.tier}
               </button>
             ` : ''}
             ${state.permissions.canAddPurchases ? `
@@ -903,7 +903,7 @@ function renderGridView() {
         <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.25rem;">
           ${tiers.map(t => `
             <div style="display: flex; justify-content: space-between; font-size: 0.78rem;">
-              <span>Tier ${t.tier} (${t.requiredOrders} Orders):</span>
+              <span>Order ${t.tier}:</span>
               <span style="font-weight: 600; color: ${t.isClaimed ? '#34d399' : t.isEligible ? '#fbbf24' : '#64748b'};">
                 ${escapeHtml(t.status)}
               </span>
@@ -992,9 +992,9 @@ function renderModalStepper(currentOrders) {
     let tierClass = '';
     let label = `${i}`;
 
-    if (i === 3) { tierClass = 'tier-3'; label = '3 (Bronze)'; }
-    if (i === 6) { tierClass = 'tier-6'; label = '6 (Silver)'; }
-    if (i === 9) { tierClass = 'tier-9'; label = '9 (Gold Reset)'; }
+    if (i === 3) { tierClass = 'tier-3'; label = 'Order 3'; }
+    if (i === 6) { tierClass = 'tier-6'; label = 'Order 6'; }
+    if (i === 9) { tierClass = 'tier-9'; label = 'Order 9 (Reset)'; }
 
     html += `
       <div class="stepper-node-wrapper">
@@ -1069,7 +1069,7 @@ function renderModalRewardCards(customer, milestone) {
       <div class="modal-reward-card ${borderClass}">
         <div class="reward-card-header">
           <span class="reward-tier-badge" style="color: ${badgeColor};">
-            Tier ${t.tier} • ${t.requiredOrders} Orders
+            Order ${t.tier}
           </span>
           <div class="reward-card-title">${escapeHtml(t.name)}</div>
         </div>
@@ -1109,7 +1109,7 @@ function renderModalHistory(orders = [], redemptions = []) {
     redempTbody.innerHTML = redemptions.map(r => `
       <tr>
         <td><strong>${escapeHtml(r.reward_name)}</strong></td>
-        <td>Tier ${r.tier}</td>
+        <td>Order ${r.tier}</td>
         <td>Cycle #${r.cycle_number}</td>
         <td>${new Date(r.redeemed_at).toLocaleDateString()}</td>
         <td>${escapeHtml(r.redeemed_by || 'Admin')} ${r.notes ? `• ${escapeHtml(r.notes)}` : ''}</td>
@@ -1124,7 +1124,7 @@ function renderModalHistory(orders = [], redemptions = []) {
 window.openClaimModal = function(customerId, tier, rewardTitle, customerName) {
   document.getElementById('claim-customer-id').value = customerId;
   document.getElementById('claim-tier-value').value = tier;
-  document.getElementById('claim-tier-badge').textContent = `Milestone Tier ${tier} (${tier} Purchases)`;
+  document.getElementById('claim-tier-badge').textContent = `Order ${tier} Reward`;
   document.getElementById('claim-reward-title').textContent = rewardTitle;
   document.getElementById('claim-customer-target').textContent = `Customer: ${customerName}`;
   document.getElementById('claim-notes').value = '';
@@ -1168,7 +1168,7 @@ async function handleClaimRewardSubmit(e) {
 }
 
 window.unclaimRewardConfirm = async function(customerId, tier) {
-  if (!confirm(`Are you sure you want to rollback and mark Tier ${tier} reward as unclaimed?`)) {
+  if (!confirm(`Are you sure you want to rollback and mark the Order ${tier} reward as unclaimed?`)) {
     return;
   }
 
