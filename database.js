@@ -255,13 +255,30 @@ async function initDatabase() {
     }
   }
 
-  // Check if we need to seed initial demonstration data
-  const countRow = await dbGet('SELECT COUNT(*) as count FROM customers;');
-  if (countRow.count === 0) {
-    console.log('Seeding initial demonstration customers and orders...');
-    await seedDemoData();
+  // Sample customers are for local development and tests only (SEED_DEMO_DATA=true).
+  // On the live site, remove any that were seeded earlier so only real Shopify customers show.
+  if (process.env.SEED_DEMO_DATA === 'true') {
+    const countRow = await dbGet('SELECT COUNT(*) as count FROM customers;');
+    if (countRow.count === 0) {
+      console.log('Seeding initial demonstration customers and orders...');
+      await seedDemoData();
+    }
+  } else {
+    const demoWhere = `shopify_customer_id IN (${DEMO_CUSTOMER_IDS.map(() => '?').join(', ')}) AND email LIKE '%@example.com'`;
+    const demoRows = await dbAll(`SELECT id FROM customers WHERE ${demoWhere};`, DEMO_CUSTOMER_IDS);
+    if (demoRows.length > 0) {
+      const ids = demoRows.map(r => r.id);
+      const marks = ids.map(() => '?').join(', ');
+      await dbRun(`DELETE FROM orders WHERE customer_id IN (${marks});`, ids);
+      await dbRun(`DELETE FROM reward_redemptions WHERE customer_id IN (${marks});`, ids);
+      await dbRun(`DELETE FROM customers WHERE id IN (${marks});`, ids);
+      console.log(`Removed ${ids.length} sample demonstration customers.`);
+    }
   }
 }
+
+const DEMO_CUSTOMER_IDS = ['1001', '1002', '1003', '1004', '1005', '1006', '1007', '1008']
+  .map(n => `gid://shopify/Customer/${n}`);
 
 // Seed realistic customer data across various lifecycle stages
 async function seedDemoData() {
