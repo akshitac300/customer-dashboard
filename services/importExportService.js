@@ -418,49 +418,98 @@ function findMetafield(customer, wanted) {
   return null;
 }
 
-/** Page through all customers via the GraphQL Admin API, including their metafields. */
+async function shopifyGraphQL(storeUrl, token, query, variables = {}) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const response = await fetch(`https://${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+      method: 'POST',
+      headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables })
+    });
+    const text = await response.text();
+    if (response.status === 429) { await new Promise(r => setTimeout(r, 2000)); continue; }
+    if (!response.ok) {
+      throw new Error(`Shopify API error (${response.status}): ${text || response.statusText}`);
+    }
+    const body = JSON.parse(text);
+    const throttled = (body.errors || []).some(e => e.extensions && e.extensions.code === 'THROTTLED');
+    if (throttled) { await new Promise(r => setTimeout(r, 2000)); continue; }
+    if (body.errors && body.errors.length) {
+      throw new Error(`Shopify API error: ${[...new Set(body.errors.map(e => e.message))].join('; ')}`);
+    }
+    // Pace requests so the next page doesn't hit Shopify's rate limit
+    const t = body.extensions && body.extensions.cost && body.extensions.cost.throttleStatus;
+    const requested = body.extensions && body.extensions.cost && body.extensions.cost.requestedQueryCost;
+    if (t && requested && t.currentlyAvailable < requested) {
+      const waitMs = Math.ceil(((requested - t.currentlyAvailable) / (t.restoreRate || 50)) * 1000);
+      await new Promise(r => setTimeout(r, Math.min(waitMs, 20000)));
+    }
+    return body;
+  }
+  throw new Error('Shopify API kept rate-limiting the sync. Please try again in a minute.');
+}
+
+/** Find the namespace/key of each punch-card metafield from the store's customer metafield definitions. */
+async function resolvePunchCardMetafields(storeUrl, token) {
+  const body = await shopifyGraphQL(storeUrl, token, `{
+    metafieldDefinitions(first: 250, ownerType: CUSTOMER) { nodes { name namespace key } }
+  }`);
+  const defs = (body.data && body.data.metafieldDefinitions && body.data.metafieldDefinitions.nodes) || [];
+  const find = (wanted) => {
+    const target = slug(wanted);
+    return defs.find(d => [d.name, d.key, `${d.namespace}.${d.key}`].some(c => c && slug(c) === target)) || null;
+  };
+  const punch = find(PUNCH_COUNT_METAFIELD);
+  if (!punch) {
+    const names = defs.map(d => `"${d.name}"`).join(', ') || 'none';
+    throw new Error(`Could not find the customer metafield "${PUNCH_COUNT_METAFIELD}" in Shopify. Customer metafields found: ${names}.`);
+  }
+  return { punch, gifts: { 3: find(GIFT_STATUS_METAFIELDS[3]), 6: find(GIFT_STATUS_METAFIELDS[6]), 9: find(GIFT_STATUS_METAFIELDS[9]) } };
+}
+
+/**
+ * Page through all customers via the GraphQL Admin API, requesting only the punch-card
+ * metafields (100 customers per page). Returns customers shaped like
+ * { legacyResourceId, firstName, ..., metafields: { nodes: [{ namespace, key, value, definition: { name } }] } }.
+ */
 async function fetchShopifyCustomersWithMetafields(storeUrl, token) {
+  const fields = await resolvePunchCardMetafields(storeUrl, token);
+  const wanted = [['punch', fields.punch], ['gift3', fields.gifts[3]], ['gift6', fields.gifts[6]], ['gift9', fields.gifts[9]]]
+    .filter(([, d]) => d);
+  const metafieldSelections = wanted
+    .map(([alias, d]) => `${alias}: metafield(namespace: ${JSON.stringify(d.namespace)}, key: ${JSON.stringify(d.key)}) { value }`)
+    .join('\n        ');
   const query = `query Customers($cursor: String) {
-    customers(first: 25, after: $cursor) {
+    customers(first: 100, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
         legacyResourceId firstName lastName email note
         amountSpent { amount }
-        metafields(first: 30) { nodes { namespace key value definition { name } } }
+        ${metafieldSelections}
       }
     }
   }`;
   const all = [];
   let cursor = null;
-  for (let page = 0; page < 10000; page++) {
-    let body = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const response = await fetch(`https://${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
-        method: 'POST',
-        headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, variables: { cursor } })
-      });
-      const text = await response.text();
-      if (response.status === 429) { await new Promise(r => setTimeout(r, 2000)); continue; }
-      if (!response.ok) {
-        throw new Error(`Shopify API error (${response.status}): ${text || response.statusText}`);
-      }
-      const parsed = JSON.parse(text);
-      const throttled = (parsed.errors || []).some(e => e.extensions && e.extensions.code === 'THROTTLED');
-      if (throttled) { await new Promise(r => setTimeout(r, 2000)); continue; }
-      body = parsed;
-      break;
-    }
-    if (!body) throw new Error('Shopify API kept rate-limiting the sync. Please try again in a minute.');
-    if (body.errors && body.errors.length) {
-      throw new Error(`Shopify API error: ${[...new Set(body.errors.map(e => e.message))].join('; ')}`);
-    }
+  for (let page = 1; page <= 100000; page++) {
+    const body = await shopifyGraphQL(storeUrl, token, query, { cursor });
     const conn = body.data && body.data.customers;
     if (!conn) throw new Error('Shopify API returned no customer data. Check that the app has the read_customers scope.');
-    all.push(...conn.nodes);
+    for (const c of conn.nodes) {
+      const nodes = [];
+      for (const [alias, d] of wanted) {
+        if (c[alias] && c[alias].value !== undefined && c[alias].value !== null) {
+          nodes.push({ namespace: d.namespace, key: d.key, value: c[alias].value, definition: { name: d.name } });
+        }
+        delete c[alias];
+      }
+      c.metafields = { nodes };
+      all.push(c);
+    }
+    if (page % 10 === 0) console.log(`[Shopify Sync] Fetched ${all.length} customers so far...`);
     if (!conn.pageInfo.hasNextPage) break;
     cursor = conn.pageInfo.endCursor;
   }
+  console.log(`[Shopify Sync] Finished fetching ${all.length} customers.`);
   return all;
 }
 
