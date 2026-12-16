@@ -29,6 +29,8 @@ const {
   importCustomerRows,
   syncFromGoogleSheets,
   syncFromShopify,
+  getShopifySyncProgress,
+  startShopifySyncInBackground,
   generateExcelExport,
   generateCsvExport
 } = require('./services/importExportService');
@@ -794,15 +796,20 @@ app.post('/api/import/google-sheets', requireRole(['admin']), async (req, res) =
 app.post('/api/sync/shopify', requireRole(['admin']), async (req, res) => {
   try {
     const { storeUrl, accessToken, clientId, clientSecret } = req.body || {};
-    const result = await syncFromShopify(storeUrl, accessToken, clientId, clientSecret);
-    res.json({
-      success: true,
-      message: `Successfully synced ${result.shopifyCustomersCount} customers directly from Shopify API!`,
-      ...result
-    });
+    // Large stores can take many minutes, so the sync runs in the background and the
+    // page polls /api/sync/shopify/status for progress.
+    const started = startShopifySyncInBackground(() => syncFromShopify(storeUrl, accessToken, clientId, clientSecret));
+    if (!started) {
+      return res.status(409).json({ error: 'A Shopify sync is already running. Please wait for it to finish.' });
+    }
+    res.status(202).json({ success: true, started: true, message: 'Shopify sync started.' });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
+});
+
+app.get('/api/sync/shopify/status', requireRole(['admin']), (req, res) => {
+  res.json(getShopifySyncProgress());
 });
 
 // -----------------------------------------------------------------------------
@@ -951,11 +958,11 @@ app.get('/api/sync/status', async (req, res) => {
 
 app.post('/api/sync/auto-trigger', requireRole(['admin']), async (req, res) => {
   try {
-    const result = await runDailySync(true);
-    if (!result.success) {
-      return res.status(400).json(result);
+    const started = startShopifySyncInBackground(() => runDailySync(true));
+    if (!started) {
+      return res.status(409).json({ error: 'A Shopify sync is already running. Please wait for it to finish.' });
     }
-    res.json(result);
+    res.status(202).json({ success: true, started: true, message: 'Shopify sync started.' });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
