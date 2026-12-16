@@ -418,6 +418,37 @@ function findMetafield(customer, wanted) {
   return null;
 }
 
+// Progress of the current/last Shopify sync, so the UI can poll it while a long sync runs.
+const shopifySyncProgress = { running: false, fetched: 0, startedAt: null, finishedAt: null, result: null, error: null };
+
+function getShopifySyncProgress() {
+  return { ...shopifySyncProgress };
+}
+
+/**
+ * Run a sync job in the background (one at a time). `job` is an async function returning the
+ * sync result. Returns false if a sync is already running.
+ */
+function startShopifySyncInBackground(job) {
+  if (shopifySyncProgress.running) return false;
+  Object.assign(shopifySyncProgress, { running: true, fetched: 0, startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null });
+  Promise.resolve()
+    .then(job)
+    .then(result => {
+      if (result && result.success === false) throw new Error(result.error || result.message || 'Sync failed');
+      shopifySyncProgress.result = result;
+    })
+    .catch(err => {
+      console.error(`[Shopify Sync] Failed: ${err.message}`);
+      shopifySyncProgress.error = err.message;
+    })
+    .finally(() => {
+      shopifySyncProgress.running = false;
+      shopifySyncProgress.finishedAt = new Date().toISOString();
+    });
+  return true;
+}
+
 async function shopifyGraphQL(storeUrl, token, query, variables = {}) {
   for (let attempt = 0; attempt < 10; attempt++) {
     const response = await fetch(`https://${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
@@ -505,6 +536,7 @@ async function fetchShopifyCustomersWithMetafields(storeUrl, token) {
       c.metafields = { nodes };
       all.push(c);
     }
+    shopifySyncProgress.fetched = all.length;
     if (page % 10 === 0) console.log(`[Shopify Sync] Fetched ${all.length} customers so far...`);
     if (!conn.pageInfo.hasNextPage) break;
     cursor = conn.pageInfo.endCursor;
@@ -865,5 +897,7 @@ module.exports = {
   syncFromShopify,
   generateExcelExport,
   generateCsvExport,
-  sanitizeCsvValue
+  sanitizeCsvValue,
+  getShopifySyncProgress,
+  startShopifySyncInBackground
 };
