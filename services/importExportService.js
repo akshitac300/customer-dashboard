@@ -385,21 +385,74 @@ async function syncFromGoogleSheets(sheetUrl) {
 }
 
 /**
- * Sync directly from Shopify REST Admin API with pagination cursor support (>250 customers)
+ * Exchange a Dev Dashboard app's Client ID + Secret for a short-lived (24h) Admin API token
+ * using Shopify's client credentials grant. Works when the app and store are in the same
+ * Shopify organization (i.e. your own store).
  */
-async function syncFromShopify(customDomain = null, customToken = null) {
-  const storeUrlSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_store_url';");
-  const tokenSetting = await dbGet("SELECT value FROM settings WHERE key = 'shopify_access_token';");
+async function getShopifyClientCredentialsToken(storeUrl, clientId, clientSecret) {
+  const response = await fetch(`https://${storeUrl}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: clientId,
+      client_secret: clientSecret
+    }).toString()
+  });
+  const bodyText = await response.text();
+  if (!response.ok) {
+    throw new Error(`Shopify token request failed (${response.status}): ${bodyText || response.statusText}`);
+  }
+  let data = {};
+  try { data = JSON.parse(bodyText); } catch (_) { /* handled below */ }
+  if (!data.access_token) {
+    throw new Error('Shopify token request did not return an access token. Check the Client ID, Client Secret, and that the app is installed on this store.');
+  }
+  return data.access_token;
+}
 
-  let storeUrl = (customDomain || (storeUrlSetting ? storeUrlSetting.value : '')).trim();
-  let token = (customToken || (tokenSetting ? tokenSetting.value : '')).trim();
+const isMasked = (v) => typeof v === 'string' && v.includes('••••');
+const clean = (v) => (typeof v === 'string' && !isMasked(v) ? v.trim() : '');
 
-  if (!storeUrl || !token) {
-    throw new Error('Shopify Store URL and Admin Access Token are required. Please configure them in Settings or provide them in the request.');
+/**
+ * Sync directly from Shopify REST Admin API with pagination cursor support (>250 customers).
+ *
+ * Credentials are resolved in this order: values passed in the request, then values saved
+ * in Settings, then environment variables (SHOPIFY_STORE_URL, SHOPIFY_ACCESS_TOKEN,
+ * SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET). Either a static Admin API access token
+ * (legacy custom app) or a Client ID + Client Secret (Dev Dashboard app) is accepted.
+ */
+async function syncFromShopify(customDomain = null, customToken = null, customClientId = null, customClientSecret = null) {
+  const settingRows = await dbAll(
+    "SELECT key, value FROM settings WHERE key IN ('shopify_store_url', 'shopify_access_token', 'shopify_client_id', 'shopify_client_secret');"
+  );
+  const saved = {};
+  settingRows.forEach(r => { saved[r.key] = r.value || ''; });
+
+  let storeUrl = clean(customDomain) || clean(saved.shopify_store_url) || clean(process.env.SHOPIFY_STORE_URL);
+  const explicitToken = clean(customToken);
+  const explicitClientId = clean(customClientId);
+  const explicitClientSecret = clean(customClientSecret);
+  const clientId = explicitClientId || clean(saved.shopify_client_id) || clean(process.env.SHOPIFY_CLIENT_ID);
+  const clientSecret = explicitClientSecret || clean(saved.shopify_client_secret) || clean(process.env.SHOPIFY_CLIENT_SECRET);
+
+  if (!storeUrl) {
+    throw new Error('Shopify Store URL is required. Please configure it in the Shopify sync panel or as the SHOPIFY_STORE_URL environment variable.');
   }
 
   // Clean domain format: e.g., 'your-store.myshopify.com'
   storeUrl = storeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+  let token = explicitToken;
+  if (!token && clientId && clientSecret) {
+    token = await getShopifyClientCredentialsToken(storeUrl, clientId, clientSecret);
+  }
+  if (!token) {
+    token = clean(saved.shopify_access_token) || clean(process.env.SHOPIFY_ACCESS_TOKEN);
+  }
+  if (!token) {
+    throw new Error('Shopify credentials are required: provide either an Admin API access token, or a Client ID and Client Secret from your Shopify Dev Dashboard app.');
+  }
 
   let endpoint = `https://${storeUrl}/admin/api/2024-01/customers.json?limit=250`;
   const allShopifyCustomers = [];
@@ -446,9 +499,15 @@ async function syncFromShopify(customDomain = null, customToken = null) {
 
   const result = await importCustomerRows(rows);
 
-  // Save settings
+  // Save settings (client-credentials tokens expire after 24h, so only static tokens are stored)
   await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_store_url', ?);`, [storeUrl]);
-  await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_access_token', ?);`, [token]);
+  if (explicitToken) {
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_access_token', ?);`, [explicitToken]);
+  }
+  if (explicitClientId && explicitClientSecret) {
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_client_id', ?);`, [explicitClientId]);
+    await dbRun(`INSERT OR REPLACE INTO settings (key, value) VALUES ('shopify_client_secret', ?);`, [explicitClientSecret]);
+  }
 
   return { ...result, shopifyCustomersCount: allShopifyCustomers.length };
 }
